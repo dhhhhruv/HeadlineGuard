@@ -22,12 +22,17 @@ if str(_REPO_ROOT) not in sys.path:
 
 from app.helpers import (  # noqa: E402
     analyze_headline,
+    compute_dashboard_stats,
+    decision_to_row,
     format_event_line,
     ingest_rss_headlines,
+    load_decision_history,
     load_samples,
+    submit_human_review,
 )
 from headlineguard.config import Settings, get_settings  # noqa: E402
 from headlineguard.models import Decision, Event, make_headline  # noqa: E402
+from headlineguard.storage.decisions import StoredDecision  # noqa: E402
 
 
 def _render_sidebar(settings: Settings) -> None:
@@ -170,21 +175,7 @@ def _render_decision(decision: Decision, row_id: int | None) -> None:
         st.caption("No tools were called.")
 
 
-def main() -> None:
-    st.set_page_config(
-        page_title="HeadlineGuard — Autonomous Financial News Verifier",
-        layout="wide",
-    )
-
-    settings = get_settings()
-    _render_sidebar(settings)
-
-    st.title("HeadlineGuard Agent")
-    st.caption(
-        "Verify which listed Indian company a headline truly concerns before logging a simulated signal."
-    )
-    st.info(_SIMULATION_DISCLAIMER)
-
+def _render_analyze_tab(settings: Settings) -> None:
     with st.form("analyze_form"):
         title = st.text_input(
             "Headline",
@@ -253,6 +244,160 @@ def main() -> None:
             st.session_state["last_decision"],
             st.session_state.get("last_row_id"),
         )
+
+
+def _render_history_tab(settings: Settings) -> None:
+    st.subheader("Decision History & Human Review")
+
+    flash = st.session_state.pop("review_flash", None)
+    if flash:
+        st.success(flash)
+
+    f1, f2 = st.columns([2, 1])
+    outcome_choice = f1.selectbox(
+        "Filter by outcome",
+        ["All", "resolved", "unlisted", "ambiguous", "not_a_company", "unresolved"],
+        key="history_outcome_filter",
+    )
+    unreviewed_only = f2.checkbox(
+        "Unreviewed only",
+        value=False,
+        key="history_unreviewed_only",
+    )
+
+    try:
+        items = load_decision_history(
+            settings.db_path,
+            outcome=None if outcome_choice == "All" else outcome_choice,  # type: ignore[arg-type]
+            unreviewed_only=unreviewed_only,
+        )
+    except Exception:
+        logger.exception("Failed to load decision history.")
+        st.error("Could not load decision history. Check application logs.")
+        return
+
+    if not items:
+        st.info("No matching decisions recorded yet.")
+        return
+
+    st.dataframe(
+        [decision_to_row(item) for item in items],
+        use_container_width=True,
+    )
+
+    st.divider()
+    st.subheader("Inspect & Review Decision")
+    labels = {
+        f"#{item.row_id} — {item.decision.headline.title[:70]}": item
+        for item in items
+    }
+    selected_key = st.selectbox(
+        "Select decision",
+        list(labels.keys()),
+        key="history_selected_decision",
+    )
+    selected: StoredDecision = labels[selected_key]
+
+    with st.form("human_review_form"):
+        r1, r2 = st.columns([1, 3])
+        action = r1.radio(
+            "Review action",
+            ["approve", "reject"],
+            horizontal=True,
+            key="review_action",
+        )
+        note = r2.text_input(
+            "Review note (optional)",
+            key="review_note",
+        )
+        review_submitted = st.form_submit_button("Save Review")
+
+    if review_submitted:
+        try:
+            updated = submit_human_review(
+                settings.db_path,
+                selected.row_id,
+                action=action,  # type: ignore[arg-type]
+                note=note,
+            )
+        except Exception:
+            logger.exception("Failed to save human review.")
+            st.error("Could not save human review. Check application logs.")
+        else:
+            st.session_state["review_flash"] = (
+                f"Saved human review (`{updated.human_review.action}`) "
+                f"for decision #{selected.row_id}."
+            )
+            st.rerun()
+
+    _render_decision(selected.decision, selected.row_id)
+
+
+def _render_statistics_tab(settings: Settings) -> None:
+    st.subheader("Evaluation & Autonomy Statistics")
+    try:
+        items = load_decision_history(settings.db_path, limit=None)
+    except Exception:
+        logger.exception("Failed to load statistics.")
+        st.error("Could not load statistics. Check application logs.")
+        return
+
+    stats = compute_dashboard_stats(items)
+    if stats["total"] == 0:
+        st.info("Run or save at least one headline investigation to view statistics.")
+        return
+
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Total Decisions", stats["total"])
+    m2.metric("Simulated Signals", stats["signals"])
+    m3.metric("Held for Review", stats["held"])
+    m4.metric("Automation Rate", f"{stats['automation_rate'] * 100:.1f}%")
+
+    m5, m6, m7, m8 = st.columns(4)
+    m5.metric("Escalation Rate", f"{stats['escalation_rate'] * 100:.1f}%")
+    m6.metric("Pending Reviews", stats["pending_reviews"])
+    m7.metric("Avg Latency", f"{stats['avg_latency_ms']} ms")
+    m8.metric(
+        "Tool Cache Hits",
+        f"{stats['cache_hits']} / {stats['total_tool_calls']}",
+    )
+
+    c1, c2 = st.columns(2)
+    with c1:
+        st.markdown("**Outcome Breakdown**")
+        st.bar_chart(stats["outcome_counts"])
+    with c2:
+        st.markdown("**Simulated Paper Actions**")
+        if stats["action_counts"]:
+            st.bar_chart(stats["action_counts"])
+        else:
+            st.caption("No simulated BUY/SELL signals logged yet.")
+
+
+def main() -> None:
+    st.set_page_config(
+        page_title="HeadlineGuard — Autonomous Financial News Verifier",
+        layout="wide",
+    )
+
+    settings = get_settings()
+    _render_sidebar(settings)
+
+    st.title("HeadlineGuard Agent")
+    st.caption(
+        "Verify which listed Indian company a headline truly concerns before logging a simulated signal."
+    )
+    st.info(_SIMULATION_DISCLAIMER)
+
+    tab_analyze, tab_history, tab_stats = st.tabs(
+        ["Analyze Headline", "Decision History & Review", "Statistics"]
+    )
+    with tab_analyze:
+        _render_analyze_tab(settings)
+    with tab_history:
+        _render_history_tab(settings)
+    with tab_stats:
+        _render_statistics_tab(settings)
 
 
 if __name__ == "__main__":

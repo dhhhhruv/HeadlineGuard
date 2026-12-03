@@ -103,11 +103,11 @@ def list_decisions(
     outcome: Outcome | None = None,
     entity_name: str | None = None,
     unreviewed_only: bool = False,
-    limit: int = 100,
+    limit: int | None = 100,
     offset: int = 0,
 ) -> list[StoredDecision]:
     """List stored decisions ordered newest-first with optional filters."""
-    if limit < 0:
+    if limit is not None and limit < 0:
         raise ValueError("limit must be non-negative")
     if offset < 0:
         raise ValueError("offset must be non-negative")
@@ -125,7 +125,6 @@ def list_decisions(
         clauses.append("human_review_status IS NULL")
 
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-    params.extend([limit, offset])
 
     # Normalize legacy 20-char whole-second timestamps ("...SSZ") to "...SS.000000Z"
     # so they sort accurately alongside microsecond timestamps.
@@ -135,10 +134,15 @@ def list_decisions(
         "ELSE created_at END"
     )
 
+    limit_clause = ""
+    if limit is not None:
+        limit_clause = " LIMIT ? OFFSET ?"
+        params.extend([limit, offset])
+
     with get_connection(db_path) as conn:
         rows = conn.execute(
             f"SELECT id, record_json FROM decisions {where} "
-            f"ORDER BY {sort_key} DESC, id DESC LIMIT ? OFFSET ?",
+            f"ORDER BY {sort_key} DESC, id DESC{limit_clause}",
             params,
         ).fetchall()
 

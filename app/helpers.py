@@ -3,14 +3,21 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any, Literal
 
 from headlineguard.agent.pipeline import process_headline
 from headlineguard.config import Settings, get_settings
-from headlineguard.models import Decision, Event, Headline
+from headlineguard.models import Decision, Event, Headline, Outcome
 from headlineguard.storage.db import init_db
-from headlineguard.storage.decisions import save_decision
+from headlineguard.storage.decisions import (
+    StoredDecision,
+    list_decisions,
+    save_decision,
+    update_human_review,
+)
 from headlineguard.tools.feeds import fetch_feeds
 
 
@@ -99,3 +106,105 @@ def ingest_rss_headlines(
         feeds_path or cfg.feeds_path,
         limit_per_feed=limit_per_feed,
     )
+
+
+def load_decision_history(
+    db_path: str | Path,
+    *,
+    outcome: Outcome | None = None,
+    unreviewed_only: bool = False,
+    limit: int | None = 200,
+) -> list[StoredDecision]:
+    """Initialize DB if needed and return stored decisions newest-first."""
+    init_db(db_path)
+    return list_decisions(
+        db_path,
+        outcome=outcome,
+        unreviewed_only=unreviewed_only,
+        limit=limit,
+    )
+
+
+def submit_human_review(
+    db_path: str | Path,
+    row_id: int,
+    action: Literal["approve", "reject"],
+    note: str = "",
+) -> Decision:
+    """Persist a human review decision for ``row_id``."""
+    return update_human_review(db_path, row_id, action=action, note=note.strip())
+
+
+def decision_to_row(item: StoredDecision) -> dict[str, Any]:
+    """Convert a ``StoredDecision`` into a flat table row for the dashboard."""
+    d = item.decision
+    verdict = d.verdict
+    return {
+        "row_id": item.row_id,
+        "created_at": d.created_at.strftime("%Y-%m-%d %H:%M UTC"),
+        "headline": d.headline.title,
+        "entity": (
+            verdict.company_name
+            if verdict and verdict.company_name
+            else (d.extraction.primary_company_mention if d.extraction else "-")
+        ),
+        "ticker": (
+            f"{verdict.exchange}:{verdict.ticker}"
+            if verdict and verdict.ticker and verdict.exchange
+            else "-"
+        ),
+        "outcome": verdict.outcome if verdict else "unresolved",
+        "status": d.status,
+        "simulated_action": d.paper_action or "-",
+        "confidence": round(verdict.confidence, 2) if verdict else None,
+        "human_review": d.human_review.action if d.human_review else "pending",
+        "reason": d.reason_code,
+    }
+
+
+def compute_dashboard_stats(items: Sequence[StoredDecision]) -> dict[str, Any]:
+    """Compute summary metrics and breakdowns across stored decisions."""
+    total = len(items)
+    signals = sum(1 for item in items if item.decision.status == "signal")
+    held = total - signals
+    pending_reviews = sum(
+        1
+        for item in items
+        if item.decision.status == "held" and item.decision.human_review is None
+    )
+    total_tool_calls = sum(len(item.decision.tool_calls) for item in items)
+    cache_hits = sum(
+        1
+        for item in items
+        for tc in item.decision.tool_calls
+        if tc.cache_hit
+    )
+    avg_latency_ms = (
+        round(sum(item.decision.latency_ms for item in items) / total)
+        if total
+        else 0
+    )
+
+    outcome_counts = Counter(
+        item.decision.verdict.outcome if item.decision.verdict else "unresolved"
+        for item in items
+    )
+    action_counts = Counter(
+        item.decision.paper_action
+        for item in items
+        if item.decision.paper_action is not None
+    )
+
+    return {
+        "total": total,
+        "signals": signals,
+        "held": held,
+        "automation_rate": (signals / total) if total else 0.0,
+        "escalation_rate": (held / total) if total else 0.0,
+        "pending_reviews": pending_reviews,
+        "total_tool_calls": total_tool_calls,
+        "cache_hits": cache_hits,
+        "avg_latency_ms": avg_latency_ms,
+        "outcome_counts": dict(outcome_counts),
+        "action_counts": dict(action_counts),
+    }
