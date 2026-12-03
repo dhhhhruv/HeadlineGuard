@@ -100,7 +100,7 @@ class Settings(BaseSettings):
 
         return value
 
-    def validate_for_live(self) -> None:
+    def validate_for_live(self, *, use_reviewer: bool = True) -> None:
         """Check that settings required for live LLM calls exist."""
 
         missing = []
@@ -111,7 +111,7 @@ class Settings(BaseSettings):
         if not self.agent_model.strip():
             missing.append("AGENT_MODEL")
 
-        if not self.reviewer_model.strip():
+        if use_reviewer and not self.reviewer_model.strip():
             missing.append("REVIEWER_MODEL")
 
         if not self.voter_models:

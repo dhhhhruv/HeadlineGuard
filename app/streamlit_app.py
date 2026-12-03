@@ -201,6 +201,12 @@ def _render_analyze_tab(settings: Settings) -> None:
             st.error("Please enter a headline to analyze.")
             return
 
+        try:
+            settings.validate_for_live()
+        except ValueError as error:
+            st.error(str(error))
+            return
+
         headline = make_headline(
             title=title.strip(),
             summary=summary.strip() or None,

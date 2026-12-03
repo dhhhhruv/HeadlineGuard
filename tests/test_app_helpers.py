@@ -156,6 +156,10 @@ def test_streamlit_ui_launches_and_completes_investigation(tmp_path, monkeypatch
     from streamlit.testing.v1 import AppTest
 
     settings = Settings(
+        openrouter_api_key="offline-test",
+        agent_model="agent",
+        reviewer_model="reviewer",
+        voter_models=["one", "two", "three"],
         db_path=str(tmp_path / "ui.db"),
         listings_path=str(REPO_ROOT / "data" / "listings.csv"),
         cache_dir=str(tmp_path / "cache"),
@@ -207,6 +211,10 @@ def test_streamlit_ui_sanitizes_investigation_errors(tmp_path, monkeypatch):
     from streamlit.testing.v1 import AppTest
 
     settings = Settings(
+        openrouter_api_key="offline-test",
+        agent_model="agent",
+        reviewer_model="reviewer",
+        voter_models=["one", "two", "three"],
         db_path=str(tmp_path / "ui_err.db"),
         listings_path=str(REPO_ROOT / "data" / "listings.csv"),
         cache_dir=str(tmp_path / "cache"),

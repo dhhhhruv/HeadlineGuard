@@ -56,27 +56,29 @@ hold uncertain conclusions for further consideration.
 - Command-line interface.
 - Offline unit, integration and scenario tests.
 
-### Planned Production Integration
+### Running the dashboard
 
-### Additional System Components
+After installation, run the dashboard from the repository root.
 
-- NSE and BSE listing database.
-- Web search and article retrieval.
-- RSS news ingestion.
-- Persistent SQLite storage and entity memory.
-- Streamlit dashboard.
-- Dataset-based evaluation and baseline comparisons.
+```bash
+python -m streamlit run app/streamlit_app.py
+```
 
-Independent review, sentiment voting, keyword baseline
-and evaluation metrics have been implemented in their
-respective development work packages.
+The dashboard accepts manual headlines, bundled samples and RSS items. It
+shows the investigation trace, saves decisions in SQLite, and supports
+human review and history statistics. Live investigations require the model
+settings below. The bundled CSV is a small listing snapshot.
 
-The agent pipeline has been tested against the actual
-reviewer and voting implementations using scripted model
-responses.
+### Evaluating company identification
 
-Complete production integration remains subject to
-verification of the remaining team components.
+Run the exact-name and ticker baseline without credentials.
+
+```bash
+python -m headlineguard.evaluation entities data/golden_set.csv
+```
+
+Add `--live` to compare the full pipeline on those headlines. See the
+[evaluation guide](docs/evaluation.md) for metrics and sentiment comparisons.
 
 ## Architecture
 
@@ -133,15 +135,14 @@ The system demonstrates:
 | OpenAI SDK | Model communication |
 | OpenRouter | Model-provider gateway |
 | Tenacity | Retry handling |
-| SQLite | Intended persistent storage |
-| Streamlit | Intended application interface |
+| SQLite | Decision and entity storage |
+| Streamlit | Application interface |
 | Pytest | Automated testing |
 | Mermaid | Architecture diagrams |
 
 ## Project Structure
 
-The following represents the intended repository
-structure, including team integration modules.
+The main project directories are shown below.
 
 ```text
 HeadlineGuard/
@@ -213,7 +214,6 @@ On Windows PowerShell:
 Install project dependencies:
 
 ```bash
-python -m pip install -r requirements.txt
 python -m pip install -e .
 ```
 
@@ -249,7 +249,7 @@ and validated using Pydantic Settings.
 | MIN_CONFIDENCE | 0.75 | Minimum verdict confidence |
 | LLM_TIMEOUT_S | 40 | Request timeout |
 | LLM_MAX_RETRIES | 2 | Transient-error retries |
-| MEMORY_TTL_DAYS | 30 | Intended memory freshness period |
+| MEMORY_TTL_DAYS | 30 | Memory freshness period |
 | TOOL_MODE | live | Tool execution mode |
 
 Refer to `.env.example` for additional configuration
@@ -299,8 +299,7 @@ View the available arguments:
 python -m headlineguard.agent.pipeline --help
 ```
 
-Once production dependencies and model configuration
-are available, the command syntax is:
+With model credentials configured, run:
 
 ```text
 python -m headlineguard.agent.pipeline "HEADLINE"
@@ -472,39 +471,17 @@ than confirmed completion of every component.
 - Prompt-injection mitigations are not comprehensive.
 - Confidence values are not calibrated probabilities.
 - Offline tests do not measure real-world accuracy.
-- Complete production integration requires verification.
 - Evidence matching uses deterministic text-based heuristics that cannot establish every semantic relationship.
 - Independent review requires supporting source URLs, which may increase investigation cost.
 - Failed or unclear sentiment votes require further review even when the remaining models agree.
 - The single-model evaluation adapter maintains a separate classification prompt.
 
 
-## Current Integration Status
+## Verification scope
 
-
-## Current Integration Status
-
-The agent-core implementation includes structured
-extraction, evidence-backed resolution, bounded
-investigation, reviewer-driven revisions, sentiment
-classification and deterministic decision rules.
-
-Review-driven corrections strengthen listing identity
-validation, evidence provenance, individual sentiment
-vote consistency and execution-exhaustion reporting.
-
-The actual independent reviewer and voting functions
-have been exercised together in offline integration tests.
-
-Development branches and pull requests are used to
-integrate the completed work packages through peer review.
-
-Production tools, persistent storage, live model
-compatibility, application integration and empirical
-evaluation require separate end-to-end verification.
-
-Refer to the repository's pull requests for the latest
-merge and integration status.
+Offline integration tests exercise the resolver, listing index, SQLite memory,
+reviewer and voting with scripted model responses. Live model behavior and
+accuracy require a configured provider and a measured evaluation run.
 
 ## Ethics and Disclaimer
 

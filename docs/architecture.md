@@ -51,10 +51,8 @@ than using an external agent orchestration framework.
 
 ## 3. System Architecture
 
-The following diagram describes the complete intended
-system architecture. The agent-core implementation has
-been tested offline using mocked external dependencies.
-Production integration of all team components is pending.
+The CLI and Streamlit application share this investigation pipeline.
+Offline integration tests use scripted model replies and controlled external sources.
 
 ```mermaid
 flowchart TD
@@ -134,7 +132,7 @@ flowchart TD
 | tools/registry.py | Tool registration and execution |
 | tools/listings.py | Company listing index |
 | tools/search.py | Web search |
-| tools/articles.py | Article retrieval |
+| tools/article.py | Article retrieval |
 | tools/memory.py | Persistent entity facts |
 | tools/feeds.py | RSS headline retrieval |
 | verification/reviewer.py | Independent verdict auditing |
@@ -143,9 +141,7 @@ flowchart TD
 | evaluation/ | Dataset-based evaluation |
 | app/streamlit_app.py | User interface |
 
-The external integration modules are separate team work
-packages. Their inclusion in this architecture does not
-imply that their production implementation is complete.
+The production tool registry connects listing lookup, web search, article retrieval and SQLite entity memory to the resolver.
 
 ## 5. Agentic Execution Model
 
@@ -644,7 +640,7 @@ All outputs are educational simulation records.
 
 ## 14. Persistent Entity Memory
 
-The intended memory system stores company facts rather
+The SQLite memory system stores company facts rather
 than previous trading decisions.
 
 Before resolving a headline, the pipeline requests memory
@@ -919,8 +915,6 @@ correctness |
 - Only one primary entity is investigated per headline.
 - Company-name matching may produce incorrect associations.
 - Listing snapshots can become stale or incomplete.
-- Multiple-exchange listings require further integration
-  verification.
 - Evidence provenance establishes observed references,
   not the factual correctness of their content.
 - Reviewer and voting models may share blind spots.
@@ -931,8 +925,6 @@ correctness |
 - The actual model providers must support the required
   structured output and tool-calling behaviour.
 - Offline tests do not establish real-world effectiveness.
-- Production storage, tool and evaluation integration
-  remain dependent on the relevant team implementations.
 
 HeadlineGuard is an academic investigation and verification
 prototype, not a financial advisory or trading system.

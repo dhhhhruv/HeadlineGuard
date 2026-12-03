@@ -18,15 +18,29 @@ class ListingLookup(Protocol):
     def exists(self, ticker: str) -> bool:
         ...
 
-    def get(self, ticker: str) -> ListingMatch | None:
+    def get(self, ticker: str, exchange: str | None = None) -> ListingMatch | None:
         ...
 
     def name_matches(
         self,
         ticker: str,
         company_name: str,
+        exchange: str | None = None,
     ) -> bool:
         ...
+
+def listing_identity_matches(verdict: Verdict, listings: ListingLookup) -> bool:
+    """Match ticker and company against the row for the proposed exchange."""
+    if not (verdict.ticker and verdict.company_name and verdict.exchange):
+        return False
+    row = listings.get(verdict.ticker, verdict.exchange)
+    return (
+        row is not None
+        and row.exchange == verdict.exchange
+        and row.symbol.strip().upper() == verdict.ticker.strip().upper()
+        and listings.name_matches(verdict.ticker, verdict.company_name, verdict.exchange)
+    )
+
 
 def _has_valid_majority(
     vote: VoteResult | None,
@@ -59,6 +73,11 @@ def _has_valid_majority(
         not all(model_names)
         or len(set(model_names)) != vote.total
     ):
+        return False
+
+    if any(item.error is not None or item.label is None for item in vote.votes):
+        return False
+    if vote.label != "unclear" and any(item.label == "unclear" for item in vote.votes):
         return False
 
     # Count actual successful votes for the claimed label.
@@ -181,28 +200,7 @@ def decide(
             "The ticker is missing from the listing snapshot.",
         )
 
-    if (
-        not verdict.company_name
-        or not listings.name_matches(
-            verdict.ticker,
-            verdict.company_name,
-        )
-    ):
-        return hold(
-            "TICKER_MISMATCH",
-            "The ticker does not match the identified "
-            "company name.",
-        )
-
-    listing = listings.get(verdict.ticker)
-
-    if (
-        listing is None
-        or not verdict.exchange
-        or listing.exchange != verdict.exchange
-        or listing.symbol.strip().upper()
-        != verdict.ticker.strip().upper()
-    ):
+    if not listing_identity_matches(verdict, listings):
         return hold(
             "TICKER_MISMATCH",
             "The ticker or exchange does not match "
