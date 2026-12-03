@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from headlineguard.agent.extraction import extract
-from headlineguard.agent.policy import decide
+from headlineguard.agent.policy import decide, listing_identity_matches
 from headlineguard.agent.resolver import (
     ResolverState,
     resolve,
@@ -314,35 +314,6 @@ def _remember_verified_fact(
 
     memory.remember(fact)
 
-def _listing_identity_matches(
-    verdict,
-    listings,
-) -> bool:
-    """Check company, ticker and exchange against listing data."""
-
-    if not (
-        verdict.company_name
-        and verdict.ticker
-        and verdict.exchange
-    ):
-        return False
-
-    listing = listings.get(verdict.ticker)
-
-    if listing is None:
-        return False
-
-    return (
-        listing.exchange == verdict.exchange
-        and listing.symbol.strip().upper()
-        == verdict.ticker.strip().upper()
-        and listings.name_matches(
-            verdict.ticker,
-            verdict.company_name,
-        )
-    )
-
-
 def _review_records(
     state: ResolverState,
 ) -> list:
@@ -644,7 +615,7 @@ def process_headline(
             and listings.exists(verdict.ticker)
         ):
             identity_verified = (
-                _listing_identity_matches(
+                listing_identity_matches(
                     verdict,
                     listings,
                 )
@@ -705,24 +676,6 @@ def process_headline(
             use_reviewer=use_reviewer,
             exhaustion_reason=result.exhaustion_reason,
         )
-
-        # Enforce exchange identity in addition to
-        # the policy's ticker and company-name checks.
-
-        if (
-            verdict.outcome == "resolved"
-            and verdict.link_verified
-            and verdict.ticker
-            and listings.exists(verdict.ticker)
-            and not identity_verified
-        ):
-            status = "held"
-            code = "TICKER_MISMATCH"
-            reason = (
-                "The proposed company, ticker or exchange "
-                "does not match the listing record."
-            )
-            action = None
 
         # 10. Store independently verified facts.
 
@@ -819,6 +772,11 @@ def main() -> int:
     )
 
     args = parser.parse_args()
+    settings = get_settings()
+    try:
+        settings.validate_for_live(use_reviewer=not args.no_reviewer)
+    except ValueError as error:
+        parser.error(str(error))
 
     logging.basicConfig(
         level=logging.INFO,
@@ -843,6 +801,7 @@ def main() -> int:
 
     decision = process_headline(
         headline,
+        settings=settings,
         use_reviewer=not args.no_reviewer,
         use_voting=not args.single_voter,
         on_event=print_event,

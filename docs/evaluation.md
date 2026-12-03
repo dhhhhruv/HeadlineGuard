@@ -2,10 +2,9 @@
 
 ## What is being evaluated
 
-HeadlineGuard currently evaluates **headline sentiment** against the
+The sentiment runner evaluates **headline sentiment** against the
 `expected_sentiment` labels in a CSV file. The evaluation runner also measures a
-small deterministic keyword baseline, so it can later compare the same examples
-against an agent sentiment predictor.
+small deterministic keyword baseline, and applies the configured sentiment voters to the same examples in live mode.
 
 This sentiment evaluation does not measure company identification, relationship
 verification, exchange listing checks, reviewer quality, or whether a simulated
@@ -97,36 +96,38 @@ data/golden_set.csv 16/30 0.5333333333333333 0.5330952380952382
 data/dev_set.csv 5/10 0.5 0.44761904761904764
 ```
 
-## Run an agent comparison
+## Run a sentiment comparison
 
-`run_evaluation` accepts a predictor function with this interface:
-
-```python
-def agent_predictor(headline: str, summary: str | None) -> str | None:
-    ...
+```bash
+python -m headlineguard.evaluation sentiment data/golden_set.csv --live --output results/golden_sentiment.json
 ```
 
-Pass the actual sentiment predictor to `run_evaluation` and provide an output
-path to save the report. For example, once a project-owned offline adapter is
-available:
+Configure the OpenRouter key and three voter models first. This command
+classifies every headline and summary, including rows the full decision
+pipeline would hold before voting. A missing majority or provider failure
+counts as a prediction error. A majority of unclear votes counts as unclear.
 
-```python
-from headlineguard.evaluation.runner import run_evaluation
-from my_agent_adapter import predict_sentiment
+## Evaluate entity resolution
 
-report = run_evaluation(
-    "data/golden_set.csv",
-    predict_sentiment,
-    "results/golden_agent_comparison.json",
-)
+```bash
+python -m headlineguard.evaluation entities data/dev_set.csv
+python -m headlineguard.evaluation entities data/golden_set.csv --live --output results/golden_entities.json
 ```
 
-Use the same dataset and sentiment target for the baseline and agent. Keep the
-predictor deterministic for repeatable comparisons, or document its model,
-configuration, and variability. The runner itself does not create an LLM
-client, access the network, or require API credentials. Do not publish an agent
-comparison until the adapter calls the actual agent and its results have been
-verified.
+The offline baseline searches the headline and summary for whole company
+names (with corporate suffixes removed) or ticker symbols from the listing
+CSV. It assigns a ticker when exactly one symbol matches. On the supplied
+golden set it assigns 16 tickers across 30 rows, including two incorrect
+assignments. On the development set it assigns three across ten rows, all correct.
+
+Live mode also runs the full pipeline with a fresh SQLite memory per row.
+It records proposed tickers, verdict outcomes, final decisions and reason
+codes. Both predictors report how many tickers they assigned, how often
+they abstained, incorrect assignments, and listed tickers missed by
+abstaining. A held decision can still identify a ticker. Use the reason codes
+to distinguish operational failures from deliberate holds. Pipeline errors
+count in the held total and earn no credit for a matching status. Each live run
+uses your configured model provider and investigation tools.
 
 ## Reporting checklist
 

@@ -43,7 +43,7 @@ examples):
   unclear for two; on the development set it predicted positive for two of the
   four mixed examples.
 - It also misses neutral language when the wording does not use one of its
-  small set of neutral keywords. Both neutral development examples were
+  small set of neutral keywords. The one neutral development example was
   classified as unclear.
 - These results describe sentiment classification only. They do not measure
   company identification, relationship verification, listing checks, reviewer
@@ -80,5 +80,4 @@ PY
 ```
 
 The results are deterministic: the baseline uses fixed word lists and makes no
-network or API calls. When a stable offline agent predictor is integrated, run
-the same datasets through it and report that comparison separately.
+network or API calls. The evaluation guide describes how to run a separate live comparison.

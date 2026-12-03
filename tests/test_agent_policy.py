@@ -375,13 +375,25 @@ def test_correct_listing_arguments(context):
     )
 
     context["listings"].name_matches.assert_called_once_with(
-        "EXAMPLE",
-        "Example Technologies",
+        "EXAMPLE", "Example Technologies", "NSE"
     )
+    context["listings"].get.assert_called_once_with("EXAMPLE", "NSE")
 
-    context["listings"].get.assert_called_once_with(
-        "EXAMPLE"
+
+def test_dual_listed_symbol_uses_proposed_exchange(context, tmp_path):
+    from headlineguard.tools.listings import ListingIndex
+
+    path = tmp_path / "listings.csv"
+    path.write_text(
+        "symbol,company_name,exchange\n"
+        "EXAMPLE,Other Business,NSE\n"
+        "EXAMPLE,Example Technologies,BSE\n"
     )
+    context["listings"] = ListingIndex(path)
+    context["verdict"].exchange = "BSE"
+    assert decide(**context)[0] == "signal"
+    context["verdict"].exchange = "NSE"
+    assert_held(decide(**context), "TICKER_MISMATCH")
 
 
 def test_held_reason_identifies_entity(context):
@@ -614,10 +626,7 @@ def test_majority_with_one_failed_voter(context):
         needs_review=False,
     )
 
-    status, code, _, _ = decide(**context)
-
-    assert status == "signal"
-    assert code == "SIGNAL_OK"
+    assert_held(decide(**context), "NO_VOTE_MAJORITY")
 
 
 def test_valid_single_voter_configuration(context):
