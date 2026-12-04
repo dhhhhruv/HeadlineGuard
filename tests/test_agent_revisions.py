@@ -115,17 +115,26 @@ def test_forced_submission_rejects_extra_tools(context):
 
     fake = FakeLLMClient([
         lookup_response(),
-        search_response(),
+        search_response(call_id="blocked-1"),
+        search_response(call_id="blocked-2"),
+        search_response(call_id="blocked-3"),
     ])
 
     result = resolve(**context, llm=fake)
 
     assert result.verdict.outcome == "unresolved"
     assert result.budget_exhausted is True
+    assert result.exhaustion_reason == "both"
     assert result.state.tools_used == 1
-    assert result.llm_turns == 2
+    assert result.llm_turns == 4
 
     assert context["toolbox"].call.call_count == 1
+
+    for call in fake.calls[1:]:
+        assert [
+            schema["function"]["name"]
+            for schema in call["tools"]
+        ] == ["submit_verdict"]
 
 
 def test_forced_submission_text_response(context):
@@ -141,13 +150,24 @@ def test_forced_submission_text_response(context):
         LLMResponse(
             content="I need more information."
         ),
+        unresolved_response(),
     ])
 
     result = resolve(**context, llm=fake)
 
     assert result.verdict.outcome == "unresolved"
-    assert result.budget_exhausted is True
-    assert result.llm_turns == 2
+    assert result.llm_turns == 3
+    assert result.state.tools_used == 1
+    assert len(fake.calls) == 3
+
+    assert context["toolbox"].call.call_count == 1
+
+    assert fake.calls[2]["tool_choice"] == {
+        "type": "function",
+        "function": {
+            "name": "submit_verdict",
+        },
+    }
 
 
 def test_invalid_forced_verdict_falls_back(context):
@@ -160,20 +180,28 @@ def test_invalid_forced_verdict_falls_back(context):
 
     fake = FakeLLMClient([
         lookup_response(),
-        make_response(
-            make_tool_call(
-                "submit_verdict",
-                {"outcome": "invalid"},
-                "invalid-verdict",
+        *[
+            make_response(
+                make_tool_call(
+                    "submit_verdict",
+                    {"outcome": "invalid"},
+                    f"invalid-verdict-{i}",
+                )
             )
-        ),
+            for i in range(3)
+        ],
     ])
 
     result = resolve(**context, llm=fake)
 
     assert result.verdict.outcome == "unresolved"
     assert result.budget_exhausted is True
-    assert result.llm_turns == 2
+    assert result.exhaustion_reason == "both"
+    assert result.llm_turns == 4
+    assert result.state.tools_used == 1
+    assert result.verdict.confidence == 0.0
+
+    assert context["toolbox"].call.call_count == 1
 
 
 def test_successful_revision(context):
@@ -535,7 +563,7 @@ def test_turn_limit_exhausted_with_tools_remaining(
         result.verdict.rationale.lower()
     )
 
-def test_tool_budget_exhausted_with_turns_remaining(
+def test_tool_budget_exhausted_uses_remaining_turns(
     context,
 ):
     context["settings"] = Settings(
@@ -547,26 +575,31 @@ def test_tool_budget_exhausted_with_turns_remaining(
 
     fake = FakeLLMClient([
         lookup_response(),
-        LLMResponse(
-            content="I need further evidence."
-        ),
+        *[
+            LLMResponse(
+                content="I need further evidence."
+            )
+            for _ in range(4)
+        ],
     ])
 
     result = resolve(**context, llm=fake)
 
     assert result.verdict.outcome == "unresolved"
     assert result.budget_exhausted is True
-    assert result.exhaustion_reason == "tool_budget"
+    assert result.exhaustion_reason == "both"
 
     assert result.state.tools_used == 1
-    assert result.llm_turns == 2
+    assert result.llm_turns == 5
 
     assert (
         result.state.turns
-        < result.state.turn_limit
+        == result.state.turn_limit
     )
 
-    assert "tool budget exhausted" in (
+    assert context["toolbox"].call.call_count == 1
+
+    assert "exhausted" in (
         result.verdict.rationale.lower()
     )
 
@@ -670,3 +703,67 @@ def test_revision_recalculates_exhaustion_reason(
 
     # The earlier result retains its recorded status.
     assert first.exhaustion_reason == "tool_budget"
+
+def test_invalid_forced_verdict_can_be_corrected(context):
+    context["settings"] = Settings(
+        _env_file=None,
+        agent_model="test/agent",
+        max_tool_calls=1,
+        max_agent_turns=4,
+    )
+
+    fake = FakeLLMClient([
+        lookup_response(),
+        make_response(
+            make_tool_call(
+                "submit_verdict",
+                {"outcome": "invalid"},
+                "invalid-verdict",
+            )
+        ),
+        unresolved_response(),
+    ])
+
+    result = resolve(**context, llm=fake)
+
+    assert result.verdict.outcome == "unresolved"
+    assert result.llm_turns == 3
+    assert result.state.tools_used == 1
+
+    assert "Invalid verdict" in str(
+        fake.calls[2]["messages"]
+    )
+
+    assert context["toolbox"].call.call_count == 1
+
+def test_final_turn_forces_verdict_submission(context):
+    context["settings"] = Settings(
+        _env_file=None,
+        agent_model="test/agent",
+        max_tool_calls=6,
+        max_agent_turns=2,
+    )
+
+    fake = FakeLLMClient([
+        lookup_response(),
+        unresolved_response(),
+    ])
+
+    result = resolve(**context, llm=fake)
+
+    assert result.llm_turns == 2
+    assert result.state.tools_used == 1
+
+    assert fake.calls[1]["tool_choice"] == {
+        "type": "function",
+        "function": {
+            "name": "submit_verdict",
+        },
+    }
+
+    assert [
+        schema["function"]["name"]
+        for schema in fake.calls[1]["tools"]
+    ] == ["submit_verdict"]
+
+    assert context["toolbox"].call.call_count == 1

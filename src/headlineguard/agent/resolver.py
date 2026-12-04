@@ -441,7 +441,7 @@ def _has_unlisted_evidence(
         # within the same sentence-like segment.
         segments = re.split(r"[.!?;\n]+", text)
 
-        for segment in segments:
+        for index, segment in enumerate(segments):
             if not _contains_phrase(segment, company):
                 continue
 
@@ -450,6 +450,20 @@ def _has_unlisted_evidence(
                 for indicator in indicators
             ):
                 return True
+
+            if index + 1 < len(segments):
+                following = segments[index + 1].strip()
+
+                if re.match(
+                    r"^(?:it\s+is\b|it's\b|the company\b|the business\b)",
+                    following,
+                    flags=re.IGNORECASE,
+                ):
+                    if any(
+                        _contains_phrase(following, indicator)
+                        for indicator in indicators
+                    ):
+                        return True
 
     return False
 
@@ -724,6 +738,7 @@ def resolve(
 
         force_submit = (
             state.tools_used >= state.tool_limit
+            or state.turns >= state.turn_limit - 1
         )
 
         if force_submit:
@@ -741,11 +756,15 @@ def resolve(
             state.messages.append({
                 "role": "user",
                 "content": (
-                    "Tool budget exhausted. "
-                    "Call submit_verdict now using "
-                    "the available evidence. "
-                    "If the evidence is insufficient, "
-                    "submit an unresolved verdict."
+                "Investigation budget reached. "
+                "Call submit_verdict now using the available evidence. "
+                "If the headline concerns a person or non-company entity "
+                "with no relevant business relationship, "
+                "submit not_a_company. "
+                "If evidence establishes private or unlisted status, "
+                "submit unlisted. "
+                "If evidence is insufficient, submit unresolved. "
+                "Do not request additional investigation tools."
                 ),
             })
 
@@ -775,13 +794,12 @@ def resolve(
             )
 
         if not response.tool_calls:
-            if force_submit:
-                break
             state.messages.append({
                 "role": "user",
                 "content": (
-                    "Call an investigation tool "
-                    "or submit_verdict."
+                    "Call submit_verdict now."
+                    if force_submit
+                    else "Call an investigation tool or submit_verdict."
                 ),
             })
 
@@ -959,9 +977,7 @@ def resolve(
             return _finish(
                 accepted_verdict,
                 state,
-            )
-        if force_submit:
-            break
+            )   
 
     # The model never submitted an acceptable verdict.
 

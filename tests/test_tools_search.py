@@ -52,7 +52,7 @@ def test_search_web_maps_deduplicates_and_respects_limit():
 
     results = search_web("  Parle Agro  ", region="in-en", max_results=2, client=client)
 
-    assert client.calls == [("Parle Agro", "in-en", 2, "duckduckgo")]
+    assert client.calls == [("Parle Agro", "in-en", 2, "auto")]
     assert results == [
         SearchResult(
             title="Parle Agro About",

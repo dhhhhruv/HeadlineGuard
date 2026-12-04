@@ -7,7 +7,7 @@ feedparser
 trafilatura
 requests
 rapidfuzz
-ddgs
+ddgs==9.14.4
 pyyaml
 pandas
 streamlit
