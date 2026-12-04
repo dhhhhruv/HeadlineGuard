@@ -137,6 +137,11 @@ HOW TO WORK:
 - Do not repeat identical tool calls.
 - Use the fewest calls that establish sufficient evidence.
 - Submit your verdict when investigation is complete.
+- Stop investigating as soon as sufficient evidence exists to support an appropriate outcome.
+- Do not search for a listed company merely because a headline mentions a person, government institution, currency, or economic indicator.
+- When the headline clearly concerns a non-company entity and no relevant business relationship is indicated, submit not_a_company without unnecessary investigation.
+- Do not exhaust the investigation budget merely because additional tools are available.
+- Reserve sufficient reasoning capacity to submit your final verdict.
 
 RULES:
 - Never invent companies, business relationships, or tickers.
@@ -145,8 +150,14 @@ RULES:
   record matching the submitted company, ticker and exchange.
 - Memory alone is insufficient to establish listing identity
   or the company's relationship to the current headline.
-- A directly named company with a matching listing may be
-  resolved without external search when its identity is clear.
+- For a directly named company, use a matching listing record
+  to establish its identity, ticker and exchange.
+- Obtain relevant external evidence URLs to support the
+  entity-resolution verdict and satisfy independent review.
+- Verify the identity of the company associated with the
+  headline, not the factual accuracy of the news event.
+- Do not claim that the underlying news event has been
+  verified merely because the company identity is confirmed.
 - For brands, products, people and indirect company references,
   gather external evidence supporting the business relationship.
 - Cite the supporting external evidence URLs in your verdict.
@@ -184,8 +195,9 @@ Confidence is an estimate, not a calibrated probability.
 EXAMPLES:
 
 A directly named company with a matching verified listing:
-Investigate the listing and submit a resolved verdict if
-the identity is supported.
+Confirm the listing identity, gather relevant external
+source URLs and submit a resolved verdict if the company
+identity and its association with the headline are supported.
 
 A product associated with a similarly named listed company:
 Investigate actual ownership before accepting any mapping.
