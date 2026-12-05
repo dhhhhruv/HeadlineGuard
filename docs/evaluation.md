@@ -42,6 +42,22 @@ The evaluator reports accuracy, precision, recall, F1, and a confusion matrix.
 Small datasets can produce large score changes from one example. Always report
 the number of examples and per-label support with aggregate metrics.
 
+### Retrieval metrics
+
+The evaluation package also provides offline Precision@K and Recall@K for a
+ranked list of retrieved document IDs and independently labeled relevant
+document IDs. It reports per-query scores and their macro averages. Precision
+uses `K` as its denominator, so a query that returns fewer than `K` documents
+counts missing ranks as misses. Each query must have at least one labeled
+relevant document.
+
+These metrics do not run a vector database, embedding model, or reranker. A
+retrieval benchmark still needs human relevance judgments for each query. The
+current golden and development sets label sentiment and company outcomes; they
+do not yet provide passage-level relevance labels, so no retrieval scores are
+published for them. The same relevance judgments can be used to measure the
+initial retrieval ranking and the reranked output separately.
+
 ## Initial keyword baseline results
 
 These are measured keyword-baseline results from the current datasets. They are
