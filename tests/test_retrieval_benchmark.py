@@ -1,6 +1,8 @@
 """Offline tests for the labeled retrieval benchmark runner."""
 
+import csv
 import json
+from hashlib import sha256
 
 import pytest
 
@@ -114,3 +116,21 @@ def test_benchmark_rejects_duplicate_ranked_ids(tmp_path):
 
     with pytest.raises(ValueError, match="duplicate IDs"):
         run_retrieval_benchmark(judgments, rankings)
+
+
+def test_project_pilot_judgments_are_valid_and_source_traceable():
+    from pathlib import Path
+
+    dataset = Path(__file__).parents[1] / "data" / "retrieval_relevance.csv"
+
+    queries, relevant = load_retrieval_judgments(dataset)
+
+    assert set(queries) == {"RQ001", "RQ002", "RQ003"}
+    assert all(len(document_ids) == 1 for document_ids in relevant.values())
+    with dataset.open(newline="", encoding="utf-8-sig") as stream:
+        rows = list(csv.DictReader(stream))
+    for row in rows:
+        expected_id = "news-article:" + sha256(
+            row["source_url"].encode("utf-8")
+        ).hexdigest()
+        assert row["relevant_doc_id"] == expected_id

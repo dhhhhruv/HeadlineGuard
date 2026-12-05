@@ -78,10 +78,13 @@ PYTHONPATH=src .venv/bin/python -m headlineguard.evaluation.retrieval_benchmark 
 ```
 
 The report includes Precision@K and Recall@K for both stages and the metric
-difference after reranking. The repository does not yet contain a curated
-passage-level relevance dataset or real retrieval rankings, so this command
-should not be used to claim project retrieval scores until those inputs are
-prepared and reviewed.
+difference after reranking. `data/retrieval_relevance.csv` is an initial
+three-query pilot set. Its source URLs point to reports checked for the query
+claims, and its document IDs follow the `index_articles()` URL-hash convention.
+It is too small to support general performance claims. The repository does not
+yet contain real retrieval rankings, so do not report retrieval scores until
+rankings have been generated and the relevance labels have been reviewed
+independently.
 
 ## Local evidence retrieval prototype
 
