@@ -5,10 +5,13 @@ reranker score does not verify a company identity, listing, or news claim.
 """
 
 from collections.abc import Mapping, Sequence
+from hashlib import sha256
 from math import isfinite
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import urlparse
+
+from headlineguard.models import ArticleResult, EntityFact
 
 
 class Embedder(Protocol):
@@ -167,6 +170,82 @@ class EvidenceRetriever:
             embeddings=vectors,
         )
         return len(ids)
+
+    def index_company_facts(self, facts: Sequence[EntityFact]) -> int:
+        """Index source-backed verified company facts as historical candidates.
+
+        Facts without evidence URLs are skipped. Their ``verified_at`` value
+        is retained so callers can apply the project's freshness rules; a
+        retrieved historical fact does not replace current verification.
+        """
+
+        documents: list[dict[str, Any]] = []
+        for fact in facts:
+            source_urls = [url.strip() for url in fact.evidence_urls if url.strip()]
+            if not source_urls:
+                continue
+
+            identity = "|".join(
+                (
+                    fact.company_name.casefold(),
+                    fact.ticker or "",
+                    fact.verified_at.isoformat(),
+                )
+            )
+            text = (
+                f"Company: {fact.company_name}. "
+                f"Listed: {fact.listed}. "
+                f"Ticker: {fact.ticker or 'unknown'}. "
+                f"Exchange: {fact.exchange or 'unknown'}. "
+                f"Business summary: {fact.business_summary}"
+            )
+            documents.append(
+                {
+                    "id": f"company-fact:{sha256(identity.encode('utf-8')).hexdigest()}",
+                    "text": text,
+                    "metadata": {
+                        "source_url": source_urls[0],
+                        "source_type": "verified_company_profile",
+                        "company_name": fact.company_name,
+                        "listed": fact.listed,
+                        "ticker": fact.ticker or "",
+                        "exchange": fact.exchange or "",
+                        "verified_at": fact.verified_at.isoformat(),
+                        "evidence_urls": " ".join(source_urls),
+                    },
+                }
+            )
+        return self.index_documents(documents)
+
+    def index_articles(self, articles: Sequence[ArticleResult]) -> int:
+        """Index successfully extracted article text as unverified evidence.
+
+        Failed article fetches and blank extracted content are skipped. Article
+        text is evidence to investigate, not an assertion that its claims are
+        true; this is recorded in metadata and left for the verifier to judge.
+        """
+
+        documents: list[dict[str, Any]] = []
+        for article in articles:
+            if not article.ok or not article.text.strip():
+                continue
+
+            article_identity = article.url.strip()
+            documents.append(
+                {
+                    "id": f"news-article:{sha256(article_identity.encode('utf-8')).hexdigest()}",
+                    "text": " ".join(
+                        part for part in (article.title.strip(), article.text.strip()) if part
+                    ),
+                    "metadata": {
+                        "source_url": article_identity,
+                        "source_type": "financial_news_article",
+                        "title": article.title.strip(),
+                        "verification_status": "unverified_news_claims",
+                    },
+                }
+            )
+        return self.index_documents(documents)
 
     def search(
         self,

@@ -78,6 +78,11 @@ candidate evidence. They do not verify company identity, listing status, or
 the truth of a news event. Retrieval scores should not be reported until a
 separate relevance-labeled query set is prepared.
 
+`index_company_facts()` accepts the shared `EntityFact` model, indexes only
+facts with evidence URLs, and retains the verification timestamp.
+`index_articles()` accepts `ArticleResult` records, skips failed or empty
+fetches, and marks indexed news claims as unverified.
+
 Example after downloading compatible embedding and reranker models to local
 directories:
 
