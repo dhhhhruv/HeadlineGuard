@@ -42,6 +42,80 @@ The evaluator reports accuracy, precision, recall, F1, and a confusion matrix.
 Small datasets can produce large score changes from one example. Always report
 the number of examples and per-label support with aggregate metrics.
 
+### Retrieval metrics
+
+The evaluation package also provides offline Precision@K and Recall@K for a
+ranked list of retrieved document IDs and independently labeled relevant
+document IDs. It reports per-query scores and their macro averages. Precision
+uses `K` as its denominator, so a query that returns fewer than `K` documents
+counts missing ranks as misses. Each query must have at least one labeled
+relevant document.
+
+These metrics do not run a vector database, embedding model, or reranker. A
+retrieval benchmark still needs human relevance judgments for each query. The
+current golden and development sets label sentiment and company outcomes; they
+do not yet provide passage-level relevance labels, so no retrieval scores are
+published for them. The same relevance judgments can be used to measure the
+initial retrieval ranking and the reranked output separately.
+
+## Local evidence retrieval prototype
+
+The verification package includes an optional local evidence index. It embeds
+source-linked text chunks, retrieves a larger candidate set from persistent
+Chroma storage, and reranks those candidates with a local CrossEncoder. Both
+models load from local paths only; they do not call OpenRouter. Download model
+files separately before using the concrete local-model factory:
+
+```bash
+python -m pip install -r requirements-retrieval.txt
+```
+
+Each indexed record must have a unique ID, nonblank text, and metadata with a
+valid `source_url` and nonblank `source_type`. Other scalar metadata such as
+company name, ticker, publication date, and verification status is retained
+for filtering and traceability. Similarity and reranker scores only order
+candidate evidence. They do not verify company identity, listing status, or
+the truth of a news event. Retrieval scores should not be reported until a
+separate relevance-labeled query set is prepared.
+
+Use `index_documents()` for source-linked text passages such as independently
+verified company profile material; keep the existing SQLite `EntityFact`
+memory as the source of truth for verified facts. `index_articles()` accepts
+`ArticleResult` records, skips failed or empty fetches, and marks indexed news
+claims as unverified.
+
+Example after downloading compatible embedding and reranker models to local
+directories:
+
+```python
+from headlineguard.verification.retrieval import EvidenceRetriever
+
+retriever = EvidenceRetriever.from_local_models(
+    persist_directory="data/evidence_vectors",
+    embedding_model_path="models/evidence-embedding",
+    reranker_model_path="models/evidence-reranker",
+)
+retriever.index_documents([
+    {
+        "id": "article-123-chunk-0",
+        "text": "A source passage to investigate...",
+        "metadata": {
+            "source_url": "https://example.com/article",
+            "source_type": "article",
+            "published_at": "2026-12-01",
+        },
+    }
+])
+candidates = retriever.search(
+    "Headline about a company and its business relationship",
+    retrieve_k=20,
+    top_k=5,
+)
+```
+
+The resulting candidates are not wired into the agent pipeline yet. They must
+still pass the project's existing independent verification and decision rules.
+
 ## Initial keyword baseline results
 
 These are measured keyword-baseline results from the current datasets. They are

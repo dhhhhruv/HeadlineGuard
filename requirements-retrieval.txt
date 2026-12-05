@@ -1,0 +1,4 @@
+# Optional local evidence retrieval dependencies. Model files are downloaded
+# separately and loaded local-only by EvidenceRetriever.from_local_models().
+chromadb>=1.0,<2.0
+sentence-transformers>=4.0,<6.0
