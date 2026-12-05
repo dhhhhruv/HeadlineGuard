@@ -58,6 +58,31 @@ do not yet provide passage-level relevance labels, so no retrieval scores are
 published for them. The same relevance judgments can be used to measure the
 initial retrieval ranking and the reranked output separately.
 
+### Run a retrieval benchmark
+
+`headlineguard.evaluation.retrieval_benchmark` compares ranked document IDs
+from the vector search and reranker against independently prepared relevance
+labels. The judgment CSV requires `query_id`, `query`, `relevant_doc_id`,
+`source_url`, and `rationale`. Add one row for each relevant passage, keep the
+query text identical across a query's rows, and label all relevant passages in
+the fixed benchmark corpus. Review labels independently of the rankings.
+
+The rankings JSON maps each query ID to `vector` and `reranked` arrays of
+document IDs, in rank order. The runner does not call the retriever or any
+external service; rankings must be saved separately. For example:
+
+```bash
+PYTHONPATH=src .venv/bin/python -m headlineguard.evaluation.retrieval_benchmark \
+  data/retrieval_relevance.csv results/retrieval_rankings.json \
+  --k 5 --output results/retrieval_benchmark.json
+```
+
+The report includes Precision@K and Recall@K for both stages and the metric
+difference after reranking. The repository does not yet contain a curated
+passage-level relevance dataset or real retrieval rankings, so this command
+should not be used to claim project retrieval scores until those inputs are
+prepared and reviewed.
+
 ## Local evidence retrieval prototype
 
 The verification package includes an optional local evidence index. It embeds
