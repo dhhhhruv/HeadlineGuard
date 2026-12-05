@@ -447,7 +447,7 @@ than treated as verified results.
 |---|---|
 | Dhruv Mehta | Agent core, shared infrastructure, pipeline, automated agent tests and architecture documentation |
 | Debangshu | Investigation tools, listing data, persistent storage, memory and application interface |
-| Srishti | Independent review, sentiment voting, evaluation datasets, metrics and analysis |
+| Kumari Shristi| Independent review, sentiment voting, evaluation datasets, metrics and analysis |
 
 The table describes assigned responsibilities rather
 than confirmed completion of every component.
