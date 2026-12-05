@@ -1,10 +1,8 @@
 """Offline tests for the evidence retrieval and reranking component."""
 
-from datetime import datetime, timezone
-
 import pytest
 
-from headlineguard.models import ArticleResult, EntityFact
+from headlineguard.models import ArticleResult
 from headlineguard.verification.retrieval import EvidenceRetriever
 
 
@@ -77,41 +75,6 @@ def test_index_documents_embeds_and_persists_provenance():
     assert collection.upsert_args["documents"] == ["Company profile", "News article"]
     assert collection.upsert_args["metadatas"] == [SOURCE, SOURCE]
     assert collection.upsert_args["embeddings"] == [[1.0, 0.0], [2.0, 0.0]]
-
-
-def test_index_company_facts_keeps_provenance_and_verification_time():
-    retriever, collection, _, _ = _retriever()
-    fact = EntityFact(
-        company_name="Example Industries Limited",
-        listed=True,
-        ticker="EXAMPLE",
-        exchange="NSE",
-        business_summary="Makes industrial products.",
-        evidence_urls=["https://example.com/profile", "https://nse.example.com/EXAMPLE"],
-        verified_at=datetime(2026, 12, 1, tzinfo=timezone.utc),
-    )
-
-    assert retriever.index_company_facts([fact]) == 1
-    indexed = collection.upsert_args["metadatas"][0]
-    assert indexed["source_url"] == "https://example.com/profile"
-    assert indexed["source_type"] == "verified_company_profile"
-    assert indexed["ticker"] == "EXAMPLE"
-    assert indexed["verified_at"] == "2026-12-01T00:00:00+00:00"
-    assert "https://nse.example.com/EXAMPLE" in indexed["evidence_urls"]
-
-
-def test_index_company_facts_skips_records_without_evidence_urls():
-    retriever, collection, _, _ = _retriever()
-    fact = EntityFact(
-        company_name="Example Industries Limited",
-        listed=False,
-        business_summary="Makes industrial products.",
-        evidence_urls=[],
-        verified_at=datetime(2026, 12, 1, tzinfo=timezone.utc),
-    )
-
-    assert retriever.index_company_facts([fact]) == 0
-    assert collection.upsert_args is None
 
 
 def test_index_articles_skips_failed_fetches_and_marks_news_unverified():
