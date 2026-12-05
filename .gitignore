@@ -16,6 +16,7 @@ __pycache__/
 *.db
 *.db-shm
 *.db-wal
+/data/evidence_vectors/
 
 # macOS
 .DS_Store
